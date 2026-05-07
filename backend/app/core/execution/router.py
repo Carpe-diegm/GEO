@@ -14,6 +14,7 @@ from backend.app.core.decision.regime_classifier import RegimeClassifier
 from backend.app.core.portfolio.capacity_prioritizer import CapacityPrioritizer
 from backend.app.core.portfolio.sector_capacity_calibrator import SectorCapacityCalibrator
 from backend.app.core.portfolio.telecom_expand_observer import TelecomExpandObserver
+from backend.app.core.portfolio.it_expand_observer import ITExpandObserver
 from backend.app.core.regime.regime_classifier_simple import RegimeClassifierSimple
 from backend.app.config import ExecutionGovernanceSettings, get_config_hash
 
@@ -58,6 +59,7 @@ class ExecutionRouter:
         self.prioritizer = prioritizer
         self.capacity_calibrator = capacity_calibrator
         self.telecom_observer    = telecom_observer
+        self.it_expand_observer  = ITExpandObserver()
         self.regime_classifier   = RegimeClassifierSimple()
         self.db = db_session
         # Phase 9C: Load governance provenance ONCE at startup, not per intent
@@ -175,6 +177,17 @@ class ExecutionRouter:
                 )
                 priority_info.selected = True  # Un-defer within blast-radius of +1 slot only
 
+        # Phase 13A: IT Expansion Observer (Passive Sidecar)
+        it_expand_meta = {"it_shadow_expand": None, "it_shadow_alpha_bps": None}
+        if (
+            intent_sector == "IT"
+            and (priority_info is not None and not priority_info.selected)
+            and regime_state_smoothed != "STRESSED"
+        ):
+            it_expand_meta = self.it_expand_observer.evaluate(
+                deferred_slippage_bps=live_slippage_bps
+            )
+
         # Phase 11A/12A: Regime Observer (Passive Smoothing Sidecar)
         # Using instantaneous execution proxies for spread and latency
         regime_meta = self.regime_classifier.classify(
@@ -254,7 +267,7 @@ class ExecutionRouter:
                 intent, obs, decision, recommendation, executed_notional, 
                 decision_score, priority_info, capacity_state, telecom_expand_meta,
                 regime_state, regime_vol_bucket, telecom_expand_blocked_by_regime,
-                regime_state_smoothed
+                regime_state_smoothed, it_expand_meta
             )
 
             return {
@@ -274,7 +287,7 @@ class ExecutionRouter:
         # Stub for DB persistence logic
         logger.info(f"AUDIT [Rollback]: {intent.intent_id} | Action: {decision.action}")
 
-    def _persist_live_audit(self, intent, obs, decision, recommendation, executed_notional, decision_score, priority_info=None, capacity_state=None, telecom_expand_meta=None, regime_state=None, regime_vol_bucket=None, telecom_expand_blocked_by_regime=False, regime_state_smoothed=None):
+    def _persist_live_audit(self, intent, obs, decision, recommendation, executed_notional, decision_score, priority_info=None, capacity_state=None, telecom_expand_meta=None, regime_state=None, regime_vol_bucket=None, telecom_expand_blocked_by_regime=False, regime_state_smoothed=None, it_expand_meta=None):
         # Stub: In production, construct and persist a LiveExecutionValidation record here.
         # All three provenance fields must be included on every record.
         logger.info(
@@ -284,5 +297,5 @@ class ExecutionRouter:
             f"config={self._config_hash} | "
             f"regime={regime_state} | "
             f"smoothed={regime_state_smoothed} | "
-            f"telecom_blocked={telecom_expand_blocked_by_regime}"
+            f"it_shadow={it_expand_meta.get('it_shadow_expand') if it_expand_meta else None}"
         )

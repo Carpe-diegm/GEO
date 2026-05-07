@@ -193,6 +193,10 @@ CREATE TABLE IF NOT EXISTS live_execution_validation (
     telecom_shadow_expand_reason     VARCHAR(64),
     telecom_expand_blocked_by_regime BOOLEAN,
 
+    -- Phase 13A IT Expansion Observe-Only
+    it_shadow_expand       BOOLEAN,
+    it_shadow_alpha_bps    NUMERIC(10,4),
+
     -- Phase 11A/12A Regime Observer
     regime_state        VARCHAR(16),
     regime_state_smoothed VARCHAR(16),
