@@ -13,6 +13,7 @@ from backend.app.core.decision.decision_scoring_engine import DecisionScoringEng
 from backend.app.core.decision.regime_classifier import RegimeClassifier
 from backend.app.core.portfolio.capacity_prioritizer import CapacityPrioritizer
 from backend.app.core.portfolio.sector_capacity_calibrator import SectorCapacityCalibrator
+from backend.app.core.portfolio.telecom_expand_observer import TelecomExpandObserver
 from backend.app.config import ExecutionGovernanceSettings, get_config_hash
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,7 @@ class ExecutionRouter:
         regime_classifier: RegimeClassifier,
         prioritizer: CapacityPrioritizer,
         capacity_calibrator: SectorCapacityCalibrator,
+        telecom_observer: TelecomExpandObserver,
         db_session: Any = None,
     ):
         self.validator = validator
@@ -54,6 +56,7 @@ class ExecutionRouter:
         self.regime_classifier = regime_classifier
         self.prioritizer = prioritizer
         self.capacity_calibrator = capacity_calibrator
+        self.telecom_observer    = telecom_observer
         self.db = db_session
         # Phase 9C: Load governance provenance ONCE at startup, not per intent
         self._strategy_version = ExecutionGovernanceSettings.STRATEGY_VERSION
@@ -142,7 +145,31 @@ class ExecutionRouter:
                 effective_banking_cap = capacity_state.get("effective_live_cap", 3)
                 if active_sectors.get("BANKING", 0) >= effective_banking_cap:
                     return {"status": "SKIPPED", "reason_codes": ["DEFERRED_BY_ADAPTIVE_CAPACITY"]}
-        
+
+        # Phase 10A/10B: Telecom Expansion (Time-Gated Live Enforcement)
+        telecom_expand_meta = self.telecom_observer.evaluate_shadow_expand(
+            sector=intent_sector,
+            was_deferred=(priority_info is not None and not priority_info.selected),
+            deferred_shadow_slippage_bps=live_slippage_bps,
+            portfolio_realized_slippage_bps=12.1,  # rolling portfolio avg, mocked
+        )
+        # Phase 10B: If telecom was deferred AND window is open AND shadow edge is positive →
+        # grant +1 extra slot by un-deferring. Hard blocked after 14:30.
+        from backend.app.core.portfolio.telecom_expand_observer import is_telecom_expand_window_open
+        if (
+            intent_sector == "TELECOM"
+            and priority_info is not None
+            and not priority_info.selected
+            and is_telecom_expand_window_open()
+            and telecom_expand_meta.get("telecom_shadow_expand") is True
+        ):
+            # Override the deferral — grant the extra telecom slot
+            logger.info(
+                f"PHASE10B [Telecom Expand]: {intent.intent_id} | "
+                f"alpha={telecom_expand_meta.get('telecom_shadow_expand_alpha_bps')} bps | window=OPEN"
+            )
+            priority_info.selected = True  # Un-defer within blast-radius of +1 slot only
+
         # Phase 8B: Active Enforcement with WATCH soft-shadow
         if decision_score.action == "SKIP":
             return {"status": "SKIPPED", "reason_codes": ["DECISION_SCORE_SKIP"] + decision_score.reason_codes}

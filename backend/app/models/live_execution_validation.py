@@ -66,6 +66,11 @@ class LiveExecutionValidation(Base):
     deployment_epoch    = Column(Integer,     nullable=True)
     config_hash         = Column(String(32),  nullable=True)
 
+    # ── Phase 10A Telecom Expansion Observe-Only ──
+    telecom_shadow_expand           = Column(String(8),      nullable=True)  # 'True'/'False'
+    telecom_shadow_expand_alpha_bps = Column(Numeric(10, 4), nullable=True)
+    telecom_shadow_expand_reason    = Column(String(64),     nullable=True)
+
     # NONE / SYMBOL_FREEZE / GLOBAL_PAPER_FALLBACK
     rollback_action      = Column(String(32),        nullable=False)
 

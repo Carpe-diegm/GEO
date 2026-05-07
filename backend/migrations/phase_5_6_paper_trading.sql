@@ -187,6 +187,11 @@ CREATE TABLE IF NOT EXISTS live_execution_validation (
     deployment_epoch    INTEGER,
     config_hash         VARCHAR(32),
 
+    -- Phase 10A Telecom Expansion Observe-Only
+    telecom_shadow_expand            BOOLEAN,
+    telecom_shadow_expand_alpha_bps  NUMERIC(10,4),
+    telecom_shadow_expand_reason     VARCHAR(64),
+
     rollback_action      VARCHAR(32)   NOT NULL,  -- NONE / SYMBOL_FREEZE / GLOBAL_PAPER_FALLBACK
 
     created_at           TIMESTAMPTZ   NOT NULL DEFAULT now()

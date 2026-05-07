@@ -41,6 +41,8 @@ class ExecutionGovernanceSettings:
     CONTRACT_STREAK_REQUIRED = 2
     HOLD_STREAK_REQUIRED     = 2
 
+    TELECOM_EXPAND_CUTOFF    = "14:30"  # IST — hard disable after this time
+
 
 def get_config_hash() -> str:
     """
