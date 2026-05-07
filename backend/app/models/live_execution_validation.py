@@ -70,6 +70,11 @@ class LiveExecutionValidation(Base):
     telecom_shadow_expand           = Column(String(8),      nullable=True)  # 'True'/'False'
     telecom_shadow_expand_alpha_bps = Column(Numeric(10, 4), nullable=True)
     telecom_shadow_expand_reason    = Column(String(64),     nullable=True)
+    telecom_expand_blocked_by_regime = Column(String(8),     nullable=True) # boolean proxy
+
+    # ── Phase 11A Regime Observer ──
+    regime_state        = Column(String(16),        nullable=True) # NORMAL, VOLATILE, STRESSED
+    regime_vol_bucket   = Column(Numeric(10, 4),    nullable=True) # Raw max(spread, wait)
 
     # NONE / SYMBOL_FREEZE / GLOBAL_PAPER_FALLBACK
     rollback_action      = Column(String(32),        nullable=False)

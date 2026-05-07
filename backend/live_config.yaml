@@ -1,0 +1,9 @@
+system_mode: "PAPER_TRADING" # BACKTEST, SHADOW, PAPER_TRADING, LIVE_TRADING
+
+shadow_execution:
+  drift_threshold_pct: 0.002 # 0.2% drift allowed
+  latency_limits:
+    warn_ms: 1000
+    critical_ms: 3000
+  validation_windows_minutes: [1, 5, 15]
+  symbol_universe: ["TCS", "RELIANCE", "HDFC", "INFY"]

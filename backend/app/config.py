@@ -29,8 +29,10 @@ class ExecutionGovernanceSettings:
     All live routing thresholds, caps, and streak rules MUST live here.
     Never hardcode these values in router, prioritizer, or calibrator logic.
     """
-    STRATEGY_VERSION   = "GEO_PHASE9B_v1.0"
-    DEPLOYMENT_EPOCH   = 3
+    STRATEGY_VERSION   = "GEO_PHASE11B_v1.0"
+    DEPLOYMENT_EPOCH   = 4
+
+    REGIME_AWARE_ROUTING     = True
 
     BANKING_BASE_CAP       = 3
     BANKING_CONTRACT_CAP   = 2
@@ -54,6 +56,7 @@ def get_config_hash() -> str:
     payload = {
         "strategy_version":        gov.STRATEGY_VERSION,
         "deployment_epoch":        gov.DEPLOYMENT_EPOCH,
+        "regime_aware_routing":    gov.REGIME_AWARE_ROUTING,
         "banking_base_cap":        gov.BANKING_BASE_CAP,
         "banking_contract_cap":    gov.BANKING_CONTRACT_CAP,
         "live_threshold":          gov.LIVE_THRESHOLD,

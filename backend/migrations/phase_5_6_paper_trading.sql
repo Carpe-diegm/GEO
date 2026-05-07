@@ -191,6 +191,11 @@ CREATE TABLE IF NOT EXISTS live_execution_validation (
     telecom_shadow_expand            BOOLEAN,
     telecom_shadow_expand_alpha_bps  NUMERIC(10,4),
     telecom_shadow_expand_reason     VARCHAR(64),
+    telecom_expand_blocked_by_regime BOOLEAN,
+
+    -- Phase 11A Regime Observer
+    regime_state        VARCHAR(16),
+    regime_vol_bucket   NUMERIC(10,4),
 
     rollback_action      VARCHAR(32)   NOT NULL,  -- NONE / SYMBOL_FREEZE / GLOBAL_PAPER_FALLBACK
 

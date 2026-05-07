@@ -1,0 +1,16 @@
+execution:
+  base_spread_pct: 0.0005 # 5 bps
+  impact_factor: 0.001
+  latency_ms:
+    ingestion: 10.0
+    decision: 40.0
+    execution: 15.0
+  max_latency_threshold_ms: 3000.0
+
+portfolio:
+  initial_capital: 10000.0
+  max_drawdown_limit: 0.10
+  max_sector_exposure: 0.30
+
+liquidity:
+  min_volume_threshold: 10000

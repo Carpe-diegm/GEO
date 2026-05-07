@@ -14,6 +14,7 @@ from backend.app.core.decision.regime_classifier import RegimeClassifier
 from backend.app.core.portfolio.capacity_prioritizer import CapacityPrioritizer
 from backend.app.core.portfolio.sector_capacity_calibrator import SectorCapacityCalibrator
 from backend.app.core.portfolio.telecom_expand_observer import TelecomExpandObserver
+from backend.app.core.regime.regime_classifier_simple import RegimeClassifierSimple
 from backend.app.config import ExecutionGovernanceSettings, get_config_hash
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,7 @@ class ExecutionRouter:
         self.prioritizer = prioritizer
         self.capacity_calibrator = capacity_calibrator
         self.telecom_observer    = telecom_observer
+        self.regime_classifier   = RegimeClassifierSimple()
         self.db = db_session
         # Phase 9C: Load governance provenance ONCE at startup, not per intent
         self._strategy_version = ExecutionGovernanceSettings.STRATEGY_VERSION
@@ -146,16 +148,15 @@ class ExecutionRouter:
                 if active_sectors.get("BANKING", 0) >= effective_banking_cap:
                     return {"status": "SKIPPED", "reason_codes": ["DEFERRED_BY_ADAPTIVE_CAPACITY"]}
 
-        # Phase 10A/10B: Telecom Expansion (Time-Gated Live Enforcement)
+        # Phase 10A/10B/11B: Telecom Expansion (Regime-Aware Live Enforcement)
         telecom_expand_meta = self.telecom_observer.evaluate_shadow_expand(
             sector=intent_sector,
             was_deferred=(priority_info is not None and not priority_info.selected),
             deferred_shadow_slippage_bps=live_slippage_bps,
             portfolio_realized_slippage_bps=12.1,  # rolling portfolio avg, mocked
         )
-        # Phase 10B: If telecom was deferred AND window is open AND shadow edge is positive →
-        # grant +1 extra slot by un-deferring. Hard blocked after 14:30.
-        from backend.app.core.portfolio.telecom_expand_observer import is_telecom_expand_window_open
+        # Phase 11B: Hard-disable telecom expansion in STRESSED regime
+        telecom_expand_blocked_by_regime = False
         if (
             intent_sector == "TELECOM"
             and priority_info is not None
@@ -163,12 +164,23 @@ class ExecutionRouter:
             and is_telecom_expand_window_open()
             and telecom_expand_meta.get("telecom_shadow_expand") is True
         ):
-            # Override the deferral — grant the extra telecom slot
-            logger.info(
-                f"PHASE10B [Telecom Expand]: {intent.intent_id} | "
-                f"alpha={telecom_expand_meta.get('telecom_shadow_expand_alpha_bps')} bps | window=OPEN"
-            )
-            priority_info.selected = True  # Un-defer within blast-radius of +1 slot only
+            if regime_state == "STRESSED":
+                telecom_expand_blocked_by_regime = True
+                logger.warning(f"PHASE11B [Telecom Block]: {intent.intent_id} | REGIME=STRESSED | expansion_denied")
+            else:
+                # Override the deferral — grant the extra telecom slot
+                logger.info(
+                    f"PHASE10B [Telecom Expand]: {intent.intent_id} | "
+                    f"alpha={telecom_expand_meta.get('telecom_shadow_expand_alpha_bps')} bps | window=OPEN"
+                )
+                priority_info.selected = True  # Un-defer within blast-radius of +1 slot only
+
+        # Phase 11A: Regime Observer (Passive Sidecar)
+        # Using instantaneous execution proxies for spread and latency
+        regime_state, regime_vol_bucket = self.regime_classifier.classify(
+            spread_bps=current_overlap_delta_bps, # Proxy for spread expansion
+            queue_wait_ms=current_queue_wait_ms
+        )
 
         # Phase 8B: Active Enforcement with WATCH soft-shadow
         if decision_score.action == "SKIP":
@@ -235,7 +247,11 @@ class ExecutionRouter:
             )
 
             # [PERSIST] 4. Rollback and Adaptive Analysis persisted
-            self._persist_live_audit(intent, obs, decision, recommendation, executed_notional, decision_score, priority_info, capacity_state)
+            self._persist_live_audit(
+                intent, obs, decision, recommendation, executed_notional, 
+                decision_score, priority_info, capacity_state, telecom_expand_meta,
+                regime_state, regime_vol_bucket, telecom_expand_blocked_by_regime
+            )
 
             return {
                 "status": "FILLED",
@@ -254,7 +270,7 @@ class ExecutionRouter:
         # Stub for DB persistence logic
         logger.info(f"AUDIT [Rollback]: {intent.intent_id} | Action: {decision.action}")
 
-    def _persist_live_audit(self, intent, obs, decision, recommendation, executed_notional, decision_score, priority_info=None, capacity_state=None):
+    def _persist_live_audit(self, intent, obs, decision, recommendation, executed_notional, decision_score, priority_info=None, capacity_state=None, telecom_expand_meta=None, regime_state=None, regime_vol_bucket=None, telecom_expand_blocked_by_regime=False):
         # Stub: In production, construct and persist a LiveExecutionValidation record here.
         # All three provenance fields must be included on every record.
         logger.info(
@@ -262,6 +278,6 @@ class ExecutionRouter:
             f"strategy={self._strategy_version} | "
             f"epoch={self._deployment_epoch} | "
             f"config={self._config_hash} | "
-            f"score={decision_score.total_score} | "
-            f"action={decision_score.action}"
+            f"regime={regime_state} | "
+            f"telecom_blocked={telecom_expand_blocked_by_regime}"
         )
