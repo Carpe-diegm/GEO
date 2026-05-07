@@ -155,7 +155,7 @@ class ExecutionRouter:
             deferred_shadow_slippage_bps=live_slippage_bps,
             portfolio_realized_slippage_bps=12.1,  # rolling portfolio avg, mocked
         )
-        # Phase 11B: Hard-disable telecom expansion in STRESSED regime
+        # Phase 12B: Hard-disable telecom expansion in STRESSED regime (Smoothed Authority)
         telecom_expand_blocked_by_regime = False
         if (
             intent_sector == "TELECOM"
@@ -164,9 +164,9 @@ class ExecutionRouter:
             and is_telecom_expand_window_open()
             and telecom_expand_meta.get("telecom_shadow_expand") is True
         ):
-            if regime_state == "STRESSED":
+            if regime_state_smoothed == "STRESSED":
                 telecom_expand_blocked_by_regime = True
-                logger.warning(f"PHASE11B [Telecom Block]: {intent.intent_id} | REGIME=STRESSED | expansion_denied")
+                logger.warning(f"PHASE12B [Telecom Block]: {intent.intent_id} | REGIME_SMOOTHED=STRESSED | expansion_denied")
             else:
                 # Override the deferral — grant the extra telecom slot
                 logger.info(
