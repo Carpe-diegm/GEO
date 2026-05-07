@@ -175,12 +175,15 @@ class ExecutionRouter:
                 )
                 priority_info.selected = True  # Un-defer within blast-radius of +1 slot only
 
-        # Phase 11A: Regime Observer (Passive Sidecar)
+        # Phase 11A/12A: Regime Observer (Passive Smoothing Sidecar)
         # Using instantaneous execution proxies for spread and latency
-        regime_state, regime_vol_bucket = self.regime_classifier.classify(
+        regime_meta = self.regime_classifier.classify(
             spread_bps=current_overlap_delta_bps, # Proxy for spread expansion
             queue_wait_ms=current_queue_wait_ms
         )
+        regime_state = regime_meta["instant_state"]
+        regime_state_smoothed = regime_meta["smoothed_state"]
+        regime_vol_bucket = regime_meta["vol_bucket"]
 
         # Phase 8B: Active Enforcement with WATCH soft-shadow
         if decision_score.action == "SKIP":
@@ -250,7 +253,8 @@ class ExecutionRouter:
             self._persist_live_audit(
                 intent, obs, decision, recommendation, executed_notional, 
                 decision_score, priority_info, capacity_state, telecom_expand_meta,
-                regime_state, regime_vol_bucket, telecom_expand_blocked_by_regime
+                regime_state, regime_vol_bucket, telecom_expand_blocked_by_regime,
+                regime_state_smoothed
             )
 
             return {
@@ -270,7 +274,7 @@ class ExecutionRouter:
         # Stub for DB persistence logic
         logger.info(f"AUDIT [Rollback]: {intent.intent_id} | Action: {decision.action}")
 
-    def _persist_live_audit(self, intent, obs, decision, recommendation, executed_notional, decision_score, priority_info=None, capacity_state=None, telecom_expand_meta=None, regime_state=None, regime_vol_bucket=None, telecom_expand_blocked_by_regime=False):
+    def _persist_live_audit(self, intent, obs, decision, recommendation, executed_notional, decision_score, priority_info=None, capacity_state=None, telecom_expand_meta=None, regime_state=None, regime_vol_bucket=None, telecom_expand_blocked_by_regime=False, regime_state_smoothed=None):
         # Stub: In production, construct and persist a LiveExecutionValidation record here.
         # All three provenance fields must be included on every record.
         logger.info(
@@ -279,5 +283,6 @@ class ExecutionRouter:
             f"epoch={self._deployment_epoch} | "
             f"config={self._config_hash} | "
             f"regime={regime_state} | "
+            f"smoothed={regime_state_smoothed} | "
             f"telecom_blocked={telecom_expand_blocked_by_regime}"
         )

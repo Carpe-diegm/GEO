@@ -72,8 +72,9 @@ class LiveExecutionValidation(Base):
     telecom_shadow_expand_reason    = Column(String(64),     nullable=True)
     telecom_expand_blocked_by_regime = Column(String(8),     nullable=True) # boolean proxy
 
-    # ── Phase 11A Regime Observer ──
+    # ── Phase 11A/12A Regime Observer ──
     regime_state        = Column(String(16),        nullable=True) # NORMAL, VOLATILE, STRESSED
+    regime_state_smoothed = Column(String(16),      nullable=True) # Smoothed label
     regime_vol_bucket   = Column(Numeric(10, 4),    nullable=True) # Raw max(spread, wait)
 
     # NONE / SYMBOL_FREEZE / GLOBAL_PAPER_FALLBACK
