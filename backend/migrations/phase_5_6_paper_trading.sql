@@ -212,3 +212,10 @@ CREATE INDEX IF NOT EXISTS idx_live_exec_intent
 
 CREATE INDEX IF NOT EXISTS idx_live_exec_symbol_time
     ON live_execution_validation (symbol, created_at DESC);
+
+-- Phase 13A IT Expansion Observe-Only
+ALTER TABLE live_execution_validation
+ADD COLUMN IF NOT EXISTS it_shadow_expand BOOLEAN;
+
+ALTER TABLE live_execution_validation
+ADD COLUMN IF NOT EXISTS it_shadow_alpha_bps NUMERIC;

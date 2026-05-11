@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, DateTime, Numeric, String, ForeignKey, Integer
+from sqlalchemy import Column, DateTime, Numeric, String, ForeignKey, Integer, Boolean
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from backend.app.db.base import Base
 
@@ -73,8 +73,8 @@ class LiveExecutionValidation(Base):
     telecom_expand_blocked_by_regime = Column(String(8),     nullable=True) # boolean proxy
 
     # ── Phase 13A IT Expansion Observe-Only ──
-    it_shadow_expand       = Column(String(8),      nullable=True) # 'True'/'False'
-    it_shadow_alpha_bps    = Column(Numeric(10, 4), nullable=True)
+    it_shadow_expand       = Column(Boolean,        nullable=True)
+    it_shadow_alpha_bps    = Column(Numeric,        nullable=True)
 
     # ── Phase 11A/12A Regime Observer ──
     regime_state        = Column(String(16),        nullable=True) # NORMAL, VOLATILE, STRESSED

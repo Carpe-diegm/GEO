@@ -1,26 +1,37 @@
-from typing import Optional
-
 class ITExpandObserver:
     """
-    Phase 13A: IT Sector Adaptivity (Observe-Only).
-    Evaluates deferred IT intents to measure potential expansion alpha.
+    Stateless helper for Phase 13A (IT Expansion Observe-Only).
+    Evaluates missed opportunity (alpha) for deferred IT intents.
     """
-    BASELINE_SLIPPAGE_BPS = 12.1
+    def evaluate(
+        self,
+        *,
+        sector: str,
+        was_deferred: bool,
+        deferred_reason: str | None,
+        deferred_slippage_bps: float | None,
+        portfolio_avg_slippage_bps: float,
+        regime_state_smoothed: str,
+    ) -> dict:
+        # 1. Eligibility Check
+        if sector != "IT":
+            return {"it_shadow_expand": None, "it_shadow_alpha_bps": None}
 
-    def evaluate(self, deferred_slippage_bps: Optional[float]):
-        """
-        Compute shadow alpha against the portfolio-wide baseline.
-        """
+        if regime_state_smoothed == "STRESSED":
+            return {"it_shadow_expand": None, "it_shadow_alpha_bps": None}
+
+        if not was_deferred:
+            return {"it_shadow_expand": None, "it_shadow_alpha_bps": None}
+
         if deferred_slippage_bps is None:
-            return {
-                "it_shadow_expand": False,
-                "it_shadow_alpha_bps": None,
-            }
+            return {"it_shadow_expand": None, "it_shadow_alpha_bps": None}
 
-        # Alpha = Baseline (what we could have gotten) - Deferred (what we missed)
-        alpha = self.BASELINE_SLIPPAGE_BPS - deferred_slippage_bps
+        # 2. Alpha Calculation
+        # Positive alpha means the deferred trade would have performed better (lower slippage) 
+        # than the portfolio average.
+        alpha = portfolio_avg_slippage_bps - deferred_slippage_bps
 
         return {
             "it_shadow_expand": alpha > 0,
-            "it_shadow_alpha_bps": float(round(alpha, 4)),
+            "it_shadow_alpha_bps": alpha,
         }

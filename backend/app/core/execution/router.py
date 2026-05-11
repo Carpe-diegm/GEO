@@ -99,9 +99,28 @@ class ExecutionRouter:
             concurrent_banking_count=concurrent_banking_count,
             live_slippage_bps=live_slippage_bps
         )
+
+        # ── Phase 11A/12A: Regime Observer (Smoothed Sidecar) ──
+        # Mocking instantaneous proxies for spread and latency
+        current_overlap_delta_bps = 1.2 # mock real-time
+        current_queue_wait_ms = 18.0    # mock real-time
         
-        # Phase 8C-B: Capacity Prioritization (Active Enforcement)
+        regime_meta = self.regime_classifier.classify(
+            spread_bps=current_overlap_delta_bps,
+            queue_wait_ms=current_queue_wait_ms
+        )
+        regime_state = regime_meta["instant_state"]
+        regime_state_smoothed = regime_meta["smoothed_state"]
+        regime_vol_bucket = regime_meta["vol_bucket"]
+
+        # Initialize observer meta for all paths
+        telecom_expand_meta = {"telecom_shadow_expand": None}
+        it_expand_meta = {"it_shadow_expand": None, "it_shadow_alpha_bps": None}
+        telecom_expand_blocked_by_regime = False
+        capacity_state = {}
         priority_info = None
+
+        # Phase 8C-B: Capacity Prioritization (Active Enforcement)
         if decision_score.action == "LIVE":
             # In a real system, we'd pass all concurrent pending candidates to the prioritizer.
             # Here we compute the priority score for the current intent and mock contention logic.
@@ -123,15 +142,7 @@ class ExecutionRouter:
             if prioritized_list:
                 priority_info = prioritized_list[0]
                 
-            # Active Enforcement: If not selected, skip the trade
-            if priority_info and not priority_info.selected:
-                return {"status": "SKIPPED", "reason_codes": ["DEFERRED_BY_CAPACITY_PRIORITIZATION"]}
-
-            # Phase 9A: Adaptive Sector Capacity Calibration (Observe Only)
-            # Evaluate current sector economics statelessly
-            # Telemetry like overlap and wait is derived from real-time execution state
-            current_overlap_delta_bps = 1.2 # mock real-time
-            current_queue_wait_ms = 18.0    # mock real-time
+            # ── Phase 9A: Adaptive Sector Capacity Calibration (Observe Only) ──
             cap_hit_active = (active_sectors.get(intent_sector, 0) >= sector_caps.get(intent_sector, 100))
             
             capacity_state = self.capacity_calibrator.evaluate(
@@ -144,59 +155,65 @@ class ExecutionRouter:
                 deferred_alpha_bps=1.5 # mock real-time
             )
             
-            # Phase 9B: Live Adaptive Banking Cap Enforcement
+            # ── Phase 10A/10B/11B: Telecom Expansion (Regime-Aware Live Enforcement) ──
+            telecom_expand_meta = self.telecom_observer.evaluate_shadow_expand(
+                sector=intent_sector,
+                was_deferred=(priority_info is not None and not priority_info.selected),
+                deferred_shadow_slippage_bps=live_slippage_bps,
+                portfolio_realized_slippage_bps=12.1,  # rolling portfolio avg, mocked
+            )
+            
+            if (
+                intent_sector == "TELECOM"
+                and priority_info is not None
+                and not priority_info.selected
+                and is_telecom_expand_window_open()
+                and telecom_expand_meta.get("telecom_shadow_expand") is True
+            ):
+                if regime_state_smoothed == "STRESSED":
+                    telecom_expand_blocked_by_regime = True
+                    logger.warning(f"PHASE12B [Telecom Block]: {intent.intent_id} | REGIME_SMOOTHED=STRESSED | expansion_denied")
+                else:
+                    # Override the deferral — grant the extra telecom slot
+                    logger.info(
+                        f"PHASE10B [Telecom Expand]: {intent.intent_id} | "
+                        f"alpha={telecom_expand_meta.get('telecom_shadow_expand_alpha_bps')} bps | window=OPEN"
+                    )
+                    priority_info.selected = True  # Un-defer within blast-radius of +1 slot only
+
+            # ── Phase 13A: IT Expansion Observer (Passive Sidecar) ──
+            it_expand_meta = self.it_expand_observer.evaluate(
+                sector=intent_sector,
+                was_deferred=(priority_info is not None and not priority_info.selected),
+                deferred_reason=getattr(priority_info, "reason", None),
+                deferred_slippage_bps=live_slippage_bps,
+                portfolio_avg_slippage_bps=12.1,
+                regime_state_smoothed=regime_state_smoothed,
+            )
+
+            # ── Phase 13B: IT Expansion Micro-Pilot (Live Override) ──
+            if (
+                intent_sector == "IT"
+                and priority_info is not None
+                and not priority_info.selected
+                and regime_state_smoothed != "STRESSED"
+                and get_market_phase() != MarketPhase.CLOSE
+                and it_expand_meta.get("it_shadow_expand") is True
+            ):
+                logger.info(f"PHASE13B [IT Expand Pilot]: {intent.intent_id} | alpha={it_expand_meta.get('it_shadow_alpha_bps')} bps")
+                priority_info.selected = True
+                priority_info.reason = "IT_EXPAND_PHASE13B"
+
+            # ── Active Enforcement: Final Skip Decision ──
+            # 1. Capacity Prioritization Deferral
+            if priority_info and not priority_info.selected:
+                return {"status": "SKIPPED", "reason_codes": ["DEFERRED_BY_CAPACITY_PRIORITIZATION"]}
+
+            # 2. Adaptive Banking Cap Enforcement
             if intent_sector == "BANKING":
                 effective_banking_cap = capacity_state.get("effective_live_cap", 3)
                 if active_sectors.get("BANKING", 0) >= effective_banking_cap:
                     return {"status": "SKIPPED", "reason_codes": ["DEFERRED_BY_ADAPTIVE_CAPACITY"]}
-
-        # Phase 10A/10B/11B: Telecom Expansion (Regime-Aware Live Enforcement)
-        telecom_expand_meta = self.telecom_observer.evaluate_shadow_expand(
-            sector=intent_sector,
-            was_deferred=(priority_info is not None and not priority_info.selected),
-            deferred_shadow_slippage_bps=live_slippage_bps,
-            portfolio_realized_slippage_bps=12.1,  # rolling portfolio avg, mocked
-        )
-        # Phase 12B: Hard-disable telecom expansion in STRESSED regime (Smoothed Authority)
-        telecom_expand_blocked_by_regime = False
-        if (
-            intent_sector == "TELECOM"
-            and priority_info is not None
-            and not priority_info.selected
-            and is_telecom_expand_window_open()
-            and telecom_expand_meta.get("telecom_shadow_expand") is True
-        ):
-            if regime_state_smoothed == "STRESSED":
-                telecom_expand_blocked_by_regime = True
-                logger.warning(f"PHASE12B [Telecom Block]: {intent.intent_id} | REGIME_SMOOTHED=STRESSED | expansion_denied")
-            else:
-                # Override the deferral — grant the extra telecom slot
-                logger.info(
-                    f"PHASE10B [Telecom Expand]: {intent.intent_id} | "
-                    f"alpha={telecom_expand_meta.get('telecom_shadow_expand_alpha_bps')} bps | window=OPEN"
-                )
-                priority_info.selected = True  # Un-defer within blast-radius of +1 slot only
-
-        # Phase 13A: IT Expansion Observer (Passive Sidecar)
-        it_expand_meta = {"it_shadow_expand": None, "it_shadow_alpha_bps": None}
-        if (
-            intent_sector == "IT"
-            and (priority_info is not None and not priority_info.selected)
-            and regime_state_smoothed != "STRESSED"
-        ):
-            it_expand_meta = self.it_expand_observer.evaluate(
-                deferred_slippage_bps=live_slippage_bps
-            )
-
-        # Phase 11A/12A: Regime Observer (Passive Smoothing Sidecar)
-        # Using instantaneous execution proxies for spread and latency
-        regime_meta = self.regime_classifier.classify(
-            spread_bps=current_overlap_delta_bps, # Proxy for spread expansion
-            queue_wait_ms=current_queue_wait_ms
-        )
-        regime_state = regime_meta["instant_state"]
-        regime_state_smoothed = regime_meta["smoothed_state"]
-        regime_vol_bucket = regime_meta["vol_bucket"]
 
         # Phase 8B: Active Enforcement with WATCH soft-shadow
         if decision_score.action == "SKIP":
