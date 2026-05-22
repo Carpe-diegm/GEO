@@ -219,3 +219,56 @@ ADD COLUMN IF NOT EXISTS it_shadow_expand BOOLEAN;
 
 ALTER TABLE live_execution_validation
 ADD COLUMN IF NOT EXISTS it_shadow_alpha_bps NUMERIC;
+
+-- Phase 14A Portfolio Interaction Telemetry
+ALTER TABLE live_execution_validation
+ADD COLUMN IF NOT EXISTS adaptive_snapshot VARCHAR;
+
+ALTER TABLE live_execution_validation
+ADD COLUMN IF NOT EXISTS adaptive_concurrency INTEGER;
+
+ALTER TABLE live_execution_validation
+ADD COLUMN IF NOT EXISTS adaptive_interference_flag BOOLEAN;
+
+ALTER TABLE live_execution_validation
+ADD COLUMN IF NOT EXISTS expansion_slot_owner VARCHAR(16);
+
+-- Phase 14C Expansion Selection Quality
+ALTER TABLE live_execution_validation
+ADD COLUMN IF NOT EXISTS telecom_potential_alpha NUMERIC;
+
+ALTER TABLE live_execution_validation
+ADD COLUMN IF NOT EXISTS it_potential_alpha NUMERIC;
+
+ALTER TABLE live_execution_validation
+ADD COLUMN IF NOT EXISTS selection_efficiency_flag BOOLEAN;
+
+-- Phase 15A Alpha-Based Selection (Observer)
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS hypothetical_alpha_winner VARCHAR(16);
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS potential_alpha_diff NUMERIC(10, 4);
+
+-- Phase 16B: Allocation Confidence Telemetry
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS winner_alpha NUMERIC(10, 4);
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS runner_up_alpha NUMERIC(10, 4);
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS alpha_gap NUMERIC(10, 4);
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS confidence_bucket VARCHAR(16);
+
+-- Phase 16D: Suppression Tradeoff Audit (Observe-Only)
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS suppression_contention_event BOOLEAN;
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS suppression_applied BOOLEAN;
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS suppression_threshold_bps NUMERIC(10, 4);
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS suppression_alpha_forgone_bps NUMERIC(10, 4);
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS suppression_slippage_budget_saved_bps NUMERIC(10, 4);
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS suppression_net_tradeoff_bps NUMERIC(10, 4);
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS captured_alpha_bps NUMERIC(10, 4);
+
+-- Phase 17B: Fill-Health Context (Observe-Only)
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS recent_fill_slippage NUMERIC(10, 4);
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS fill_health_state VARCHAR(16);
+
+-- Phase 19A: Expansion Recency Telemetry (Observe-Only)
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS expansion_recency_window INTEGER;
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS expansion_recency_telecom_wins INTEGER;
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS expansion_recency_it_wins INTEGER;
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS expansion_recency_telecom_share_pct NUMERIC(10, 4);
+ALTER TABLE live_execution_validation ADD COLUMN IF NOT EXISTS expansion_recency_it_share_pct NUMERIC(10, 4);

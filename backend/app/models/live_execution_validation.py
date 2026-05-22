@@ -81,6 +81,47 @@ class LiveExecutionValidation(Base):
     regime_state_smoothed = Column(String(16),      nullable=True) # Smoothed label
     regime_vol_bucket   = Column(Numeric(10, 4),    nullable=True) # Raw max(spread, wait)
 
+    # ── Phase 14A Portfolio Interaction Telemetry ──
+    adaptive_snapshot           = Column(String,      nullable=True)
+    adaptive_concurrency        = Column(Integer,     nullable=True)
+    adaptive_interference_flag  = Column(Boolean,     nullable=True)
+    expansion_slot_owner        = Column(String(16),  nullable=True) # TELECOM / IT / NULL
+
+    # ── Phase 14C Expansion Selection Quality ──
+    telecom_potential_alpha     = Column(Numeric(10, 4), nullable=True)
+    it_potential_alpha          = Column(Numeric(10, 4), nullable=True)
+    selection_efficiency_flag   = Column(Boolean,        nullable=True)
+
+    # ── Phase 15A Alpha-Based Selection (Observer) ──
+    hypothetical_alpha_winner   = Column(String(16),     nullable=True) # TELECOM / IT / NULL
+    potential_alpha_diff        = Column(Numeric(10, 4), nullable=True)
+
+    # ── Phase 16B: Allocation Confidence Telemetry ──
+    winner_alpha                = Column(Numeric(10, 4), nullable=True)
+    runner_up_alpha             = Column(Numeric(10, 4), nullable=True)
+    alpha_gap                   = Column(Numeric(10, 4), nullable=True)
+    confidence_bucket           = Column(String(16),     nullable=True) # LOW, MEDIUM, HIGH
+
+    # ── Phase 16D: Suppression Tradeoff Audit (Observe-Only) ──
+    suppression_contention_event          = Column(Boolean,        nullable=True)
+    suppression_applied                   = Column(Boolean,        nullable=True)
+    suppression_threshold_bps             = Column(Numeric(10, 4), nullable=True)
+    suppression_alpha_forgone_bps         = Column(Numeric(10, 4), nullable=True)
+    suppression_slippage_budget_saved_bps = Column(Numeric(10, 4), nullable=True)
+    suppression_net_tradeoff_bps          = Column(Numeric(10, 4), nullable=True)
+    captured_alpha_bps                    = Column(Numeric(10, 4), nullable=True)
+
+    # ── Phase 17B: Fill-Health Context (Observe-Only) ──
+    recent_fill_slippage = Column(Numeric(10, 4), nullable=True)
+    fill_health_state    = Column(String(16),     nullable=True) # HEALTHY, SOFT, DEGRADED
+
+    # ── Phase 19A: Expansion Recency Telemetry (Observe-Only) ──
+    expansion_recency_window            = Column(Integer,         nullable=True)
+    expansion_recency_telecom_wins      = Column(Integer,         nullable=True)
+    expansion_recency_it_wins           = Column(Integer,         nullable=True)
+    expansion_recency_telecom_share_pct = Column(Numeric(10, 4), nullable=True)
+    expansion_recency_it_share_pct      = Column(Numeric(10, 4), nullable=True)
+
     # NONE / SYMBOL_FREEZE / GLOBAL_PAPER_FALLBACK
     rollback_action      = Column(String(32),        nullable=False)
 
