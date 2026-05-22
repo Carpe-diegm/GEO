@@ -386,56 +386,99 @@ class EventStore:
 
     def save_events(self, aggregate_id: str, events: List[EventEnvelope]):
         """
-        Appends events transactionally. Enforces:
-          1. Sequential event_version (stream gap detection).
-          2. Idempotency key uniqueness.
-          3. Writes to both events and event_outbox atomically.
+        Appends events transactionally with full concurrency safety.
+
+        Atomicity invariant (GEO Constitution §6):
+            read latest_version
+            → validate sequential event_version (gap detection)
+            → validate hash chain continuity
+            → INSERT events rows
+            → INSERT outbox rows
+            → COMMIT
+
+        All steps execute inside a single BEGIN IMMEDIATE transaction.
+        No concurrent writer can interleave between the read and the write.
+        StreamVersionConflictError or DuplicateEventError rolls back the
+        entire batch — no partial writes ever reach the store.
         """
         if not events:
             return
 
-        cur = self._conn.cursor()
-        current_version = self.get_latest_version(aggregate_id)
+        # BEGIN IMMEDIATE acquires a write lock before any reads in this block.
+        # This is stronger than DEFERRED (the SQLite default) and eliminates the
+        # read-then-write race window that exists when get_latest_version() is
+        # called prior to the transaction.
+        with self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            cur = self._conn.cursor()
 
-        for event in events:
-            # Stream gap detection — the core concurrency invariant
-            if event.event_version != current_version + 1:
-                raise StreamVersionConflictError(
-                    f"Stream gap detected for aggregate '{aggregate_id}': "
-                    f"expected version {current_version + 1}, got {event.event_version}."
-                )
-            current_version = event.event_version
+            # Read latest version and hash INSIDE the transaction boundary
+            cur.execute(
+                "SELECT MAX(event_version) FROM events WHERE aggregate_id = ?",
+                (aggregate_id,)
+            )
+            row = cur.fetchone()
+            current_version = row[0] if row[0] is not None else 0
 
-            payload_json = canonical_serialize(event.payload)
+            cur.execute(
+                "SELECT event_hash FROM events "
+                "WHERE aggregate_id = ? ORDER BY event_version DESC LIMIT 1",
+                (aggregate_id,)
+            )
+            hash_row = cur.fetchone()
+            current_hash = hash_row[0] if hash_row else GENESIS_HASH
 
-            try:
+            for event in events:
+                # --- Stream gap detection (version continuity) ---
+                if event.event_version != current_version + 1:
+                    raise StreamVersionConflictError(
+                        f"Stream gap for aggregate '{aggregate_id}': "
+                        f"expected version {current_version + 1}, "
+                        f"got {event.event_version}."
+                    )
+
+                # --- Hash chain continuity ---
+                if event.previous_event_hash != current_hash:
+                    raise StreamVersionConflictError(
+                        f"Hash chain broken for aggregate '{aggregate_id}' "
+                        f"at event_version {event.event_version}: "
+                        f"previous_event_hash mismatch."
+                    )
+
+                payload_json = canonical_serialize(event.payload)
+
+                try:
+                    cur.execute("""
+                        INSERT INTO events
+                            (event_id, event_type, event_category, schema_version, occurred_at,
+                             aggregate_type, aggregate_id, event_version, causation_id, correlation_id,
+                             idempotency_key, previous_event_hash, event_hash, payload)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        event.event_id, event.event_type, event.event_category, event.schema_version,
+                        event.occurred_at, event.aggregate_type, event.aggregate_id, event.event_version,
+                        event.causation_id, event.correlation_id, event.idempotency_key,
+                        event.previous_event_hash, event.event_hash, payload_json
+                    ))
+                except sqlite3.IntegrityError as e:
+                    raise DuplicateEventError(
+                        f"Duplicate event rejected for aggregate '{aggregate_id}': {e}"
+                    ) from e
+
+                # Outbox entry — written atomically with the event row
                 cur.execute("""
-                    INSERT INTO events
-                        (event_id, event_type, event_category, schema_version, occurred_at,
-                         aggregate_type, aggregate_id, event_version, causation_id, correlation_id,
-                         idempotency_key, previous_event_hash, event_hash, payload)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO event_outbox (outbox_id, event_id, aggregate_id, serialized_event)
+                    VALUES (?, ?, ?, ?)
                 """, (
-                    event.event_id, event.event_type, event.event_category, event.schema_version,
-                    event.occurred_at, event.aggregate_type, event.aggregate_id, event.event_version,
-                    event.causation_id, event.correlation_id, event.idempotency_key,
-                    event.previous_event_hash, event.event_hash, payload_json
+                    str(uuid.uuid4()), event.event_id, aggregate_id,
+                    canonical_serialize(event.to_dict())
                 ))
-            except sqlite3.IntegrityError as e:
-                raise DuplicateEventError(
-                    f"Duplicate event rejected for aggregate '{aggregate_id}': {e}"
-                ) from e
 
-            # Outbox entry — durable external publication queue
-            cur.execute("""
-                INSERT INTO event_outbox (outbox_id, event_id, aggregate_id, serialized_event)
-                VALUES (?, ?, ?, ?)
-            """, (
-                str(uuid.uuid4()), event.event_id, aggregate_id,
-                canonical_serialize(event.to_dict())
-            ))
+                # Advance in-loop state for the next iteration's validation
+                current_version = event.event_version
+                current_hash = event.event_hash
+            # Transaction committed automatically by the `with self._conn` context manager
 
-        self._conn.commit()
 
     def get_events(self, aggregate_id: str, from_version: int = 0) -> List[EventEnvelope]:
         """

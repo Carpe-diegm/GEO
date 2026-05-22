@@ -6,6 +6,13 @@ from backend.app.models.lifecycle import BrokerOrderStatus
 from backend.app.models.allocation import AllocationPlan, ExecutionDecision
 from backend.app.core.execution.broker_adapter import ExecutionReport
 from backend.app.core.execution.execution_state_machine import ExecutionStateMachine, ExecutionLifecycleState
+from backend.app.core.execution.event_store import (
+    EventEnvelope,
+    build_event,
+    AGGREGATE_TYPE_EXECUTION,
+    EVENT_CATEGORY_DOMAIN,
+    GENESIS_HASH,
+)
 
 RECONCILIATION_SCHEMA_VERSION = "reconciliation_v1"
 
@@ -53,11 +60,20 @@ class ReconciliationEngine:
         reports: List[ExecutionReport],
         state_machine: ExecutionStateMachine,
         expected_price: float,
-        side: str = "BUY"
-    ) -> ReconciliationResult:
+        side: str = "BUY",
+        # Phase 26: optional event store parameters for durable event emission
+        aggregate_id: Optional[str] = None,
+        correlation_id: Optional[str] = None,
+        event_store=None,
+    ) -> Tuple["ReconciliationResult", List[EventEnvelope]]:
         """
         Performs deterministic reconciliation of a plan and its reports.
         Transitions the state_machine to the authoritative post-execution lifecycle state.
+
+        Phase 26: also returns a list of EventEnvelopes (ReconciliationCompleted domain
+        events) that the caller should persist to the EventStore to complete the
+        event-sourced record. If event_store + aggregate_id are provided, events
+        are persisted automatically.
         """
         if not reports:
             # No reports received yet
@@ -160,4 +176,34 @@ class ReconciliationEngine:
             reconciled_at=time.time()
         )
 
-        return result
+        # Phase 26: emit ReconciliationCompleted domain event
+        emitted_events: List[EventEnvelope] = []
+        if aggregate_id:
+            _event_store = event_store
+            prev_hash = (
+                _event_store.get_latest_event_hash(aggregate_id)
+                if _event_store else GENESIS_HASH
+            )
+            next_ver = (
+                _event_store.get_latest_version(aggregate_id) + 1
+                if _event_store else 1
+            )
+            corr = correlation_id or str(uuid.uuid4())
+            recon_event = build_event(
+                event_type="ReconciliationCompleted",
+                event_category=EVENT_CATEGORY_DOMAIN,
+                aggregate_type=AGGREGATE_TYPE_EXECUTION,
+                aggregate_id=aggregate_id,
+                event_version=next_ver,
+                payload=result.to_dict(),
+                previous_event_hash=prev_hash,
+                correlation_id=corr,
+                causation_id=str(uuid.uuid4()),
+                schema_version=RECONCILIATION_SCHEMA_VERSION,
+                idempotency_key=f"recon_{result.reconciliation_id}",
+            )
+            emitted_events.append(recon_event)
+            if _event_store:
+                _event_store.save_events(aggregate_id, [recon_event])
+
+        return result, emitted_events

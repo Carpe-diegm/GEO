@@ -13,14 +13,15 @@ gantt
     section Completed
     Phase 1-24: Governance Simulation :done, 2026-01-01, 2026-05-15
     Phase 25: Execution Reality Layer :done, 2026-05-16, 2026-05-22
-    section Active
-    Phase 25.5: Constitutional Freeze :active, 2026-05-22, 2026-05-23
+    Phase 25.5: Constitutional Freeze :done, 2026-05-22, 2026-05-22
+    Phase 26: Persistent Event Store :done, 2026-05-22, 2026-05-22
+    Phase 27: Live CQRS Projections :done, 2026-05-22, 2026-05-22
+    Phase 28: Centralized Replay Orchestration :done, 2026-05-22, 2026-05-22
+    Phase 29: ReplaySession Control Plane :done, 2026-05-22, 2026-05-22
+    Phase 30: Distributed Replay & Watermark Consensus :done, 2026-05-22, 2026-05-22
     section Upcoming
-    Phase 26: Persistent Event Store & Recovery : 2026-05-24, 2026-06-05
-    Phase 27: Live Orchestration Runtime : 2026-06-06, 2026-06-18
-    Phase 28: Risk Engine : 2026-06-19, 2026-07-02
-    Phase 29: Strategy Runtime Framework : 2026-07-03, 2026-07-15
-    Phase 30: Replay & Simulation Engine : 2026-07-16, 2026-08-01
+    Phase 31: Production Infrastructure : 2026-05-23, 2026-06-04
+    Phase 32: Institutional Analytics Layer : 2026-06-05, 2026-06-18
 ```
 
 ---
@@ -37,41 +38,54 @@ gantt
 * **Focus**: Canonical execution contracts, broker adapters (Paper, Zerodha), lineage mapping, append-only journal event-sourcing, state machine validations, post-execution reconciliation authority, and execution metrics telemetry.
 * **Maturity**: 100% complete. Validated via unit test suite.
 
----
-
-### Active Phase
-
-#### Phase 25.5 — Constitutional Governance Freeze
-* **Focus**: Formalizing architectural rules to ensure permanent domain isolation between allocator math, operator governance adjustments, and execution parameters.
+#### Phase 26 — Persistent Event Store & Recovery ✅
+* **Focus**: Durable event sourcing substrate, cryptographic hash-chained `EventEnvelope`, SQLite `EventStore` with `BEGIN IMMEDIATE` atomic append, `ExecutionAggregate` pure reducer with terminal-state guards, event-driven `RecoveryManager`, persistence-layer idempotency, outbox table architecture.
 * **Deliverables**:
-  * [ARCHITECTURE_CONSTITUTION.md](file:///home/om/WORK/GEO/ARCHITECTURE_CONSTITUTION.md)
-  * [PROJECT_STATE.md](file:///home/om/WORK/GEO/PROJECT_STATE.md)
-  * [PHASE_INDEX.md](file:///home/om/WORK/GEO/PHASE_INDEX.md)
-* **Status**: Complete.
+  * [event_store.py](file:///home/om/WORK/GEO/backend/app/core/execution/event_store.py) — `canonical_serialize`, `compute_hash`, `EventEnvelope`, `EventStore`, `Snapshot`, `upcast_event`.
+  * [execution_aggregate.py](file:///home/om/WORK/GEO/backend/app/core/execution/execution_aggregate.py) — `ExecutionAggregate`, `TERMINAL_STATES`, `reconstruct_from_history`, `restore_from_snapshot`.
+  * [recovery_manager.py](file:///home/om/WORK/GEO/backend/app/core/execution/recovery_manager.py) — `RecoveryManager`, `verify_log_integrity`, 8 typed SYSTEM recovery events.
+  * [execution_journal.py](file:///home/om/WORK/GEO/backend/app/core/execution/execution_journal.py) — Phase 26 durable façade upgrade (backward-compatible).
+  * [reconciliation_engine.py](file:///home/om/WORK/GEO/backend/app/core/execution/reconciliation_engine.py) — Returns `(ReconciliationResult, List[EventEnvelope])`.
+  * [test_26_persistent_recovery.py](file:///home/om/WORK/GEO/tests/test_26_persistent_recovery.py) — 10 test classes, ~50 assertions.
+* **Maturity**: 100% complete. Architecturally transitions GEO from a request/response execution system into an event-native execution ledger.
+* **Critical Invariants Established**:
+  * `BEGIN IMMEDIATE` read-validate-append-commit atomicity (no concurrent-writer race window).
+  * Recovery is replay, not mutation — all crash gaps flow through the normal `apply()` reducer.
+  * Terminal aggregates are constitutionally immutable: `TERMINAL_STATES` guard in `apply()` blocks resurrection.
+
+#### Phase 27 — Live CQRS Projections & Repair Tooling ✅
+* **Focus**: Durable read-model projection loop, SQLite checkpoint registry with lag detection, schema drift monitoring, failure-isolated projection steps, dead-letter storage with attempt-count metrics, and operator administrative repair commands.
+* **Deliverables**:
+  * [projection_manager.py](file:///home/om/WORK/GEO/backend/app/core/execution/projection_manager.py) — `ProjectionCheckpoint`, `ProjectionStore`, `BaseProjection`, `LifecycleProjection`, `ProjectionManager` (advance_all, rebuild checkpoints, dead-letter logic).
+  * [test_27_projection_manager.py](file:///home/om/WORK/GEO/tests/test_27_projection_manager.py) — full validation suite.
+* **Maturity**: 100% complete. Establishes dynamic, failure-isolated read-models and repair operations.
+
+#### Phase 28 — Centralized Replay Orchestration & Operator Repairs ✅
+* **Focus**: Centralizing replay execution under event-governed actions, making operator interventions (e.g. `retry_dead_letter`) immutable system events logged on the EventStore ledger with full causal correlation and transaction links.
+* **Deliverables**:
+  * [replay_coordinator.py](file:///home/om/WORK/GEO/backend/app/core/execution/replay_coordinator.py) — `ReplayCoordinator` centralized hotswaps and sequential topological advancement.
+  * [test_28_replay_coordinator.py](file:///home/om/WORK/GEO/tests/test_28_replay_coordinator.py) — validation of hotswapping and operator repair logs.
+* **Maturity**: 100% complete.
+
+#### Phase 29 — Event-Sourced ReplaySession Control Plane & Ephemeral Leases ✅
+* **Focus**: Transitioning replay orchestration into a first-class event-sourced domain aggregate (`ReplaySession`). Implemented time-limited worker leases (`ReplayPartitionLease`), epoch fencing checks, strict progression non-regressive limits (`ReplayMonotonicityLaw`), and multi-session concurrency exclusivity overlap constraints.
+* **Deliverables**:
+  * [replay_session.py](file:///home/om/WORK/GEO/backend/app/core/execution/replay_session.py) — `ReplaySession` event reducer and state machine transitions.
+  * [test_29_replay_session.py](file:///home/om/WORK/GEO/tests/test_29_replay_session.py) — validation of aggregate reconstruction, lease timeouts, and concurrency overlaps.
+* **Maturity**: 100% complete.
+
+#### Phase 30 — Distributed Replay Execution & Watermark Consensus ✅
+* **Focus**: Evolving replay into a consensus-driven distributed execution substrate. Implemented dependency-scoped watermarks (`WatermarkConsensusEngine`), stable partition identity mapping (`PartitionAllocator`), security-level epoch fencing violation governance logs, additive cryptographic compaction snapshot proofs (`ReplaySessionSnapshotted`), and queue backpressure throttling (`ReplayPressureSignal`).
+* **Deliverables**:
+  * [worker_registry.py](file:///home/om/WORK/GEO/backend/app/core/execution/worker_registry.py) — worker dynamic capabilities and active liveness cache.
+  * [watermark_consensus.py](file:///home/om/WORK/GEO/backend/app/core/execution/watermark_consensus.py) — dependency-scoped watermarks and monotonicity check validations.
+  * [partition_allocator.py](file:///home/om/WORK/GEO/backend/app/core/execution/partition_allocator.py) — deterministic balancing and epoch fencing governance rejection logs.
+  * [test_30_distributed_replay.py](file:///home/om/WORK/GEO/tests/test_30_distributed_replay.py) — robust validation suite of distributed execution properties.
+* **Maturity**: 100% complete.
 
 ---
 
 ### Upcoming Phases
-
-#### Phase 26 — Persistent Event Store & Recovery
-* **Objectives**: Durable event logging, crash recovery triggers, journal replay, database persistence (SQLite/Postgres), checkpoints, and idempotent system startups.
-* **Why it's critical**: Guarantees that system failures or reboots do not lose transaction lineage or cause orphan orders.
-
-#### Phase 27 — Live Orchestration Runtime
-* **Objectives**: Asynchronous event loop, scheduler, smart retry policies, polling intervals, heartbeat signals, timeout monitors, and automated watchdogs.
-* **Why it's critical**: Transforms GEO components into a robust, always-on, autonomous execution runtime.
-
-#### Phase 28 — Risk Engine
-* **Objectives**: Max drawdown breakers, portfolio VaR approximations, netting exposure, correlation limit checks, strategy kill switches, and intraday risk bounds.
-* **Why it's critical**: Imposes absolute, non-circumventable safety guardrails directly at the execution router level.
-
-#### Phase 29 — Strategy Runtime Framework
-* **Objectives**: Plug-in strategy modules, standardized signal adapters, capital partition pools, namespace isolation, and multi-strategy coordination rules.
-* **Why it's critical**: Allows scaling GEO from a single strategy pipeline to an institutional, multi-strategy fund architecture.
-
-#### Phase 30 — Replay & Simulation Engine
-* **Objectives**: Timeline step-through, market data playback, latency/spread simulation, shadow/live divergence testing, and automated drift alerts.
-* **Why it's critical**: Empowers developers to run perfect backtests and exact verification logs against the production execution engine.
 
 #### Phase 31 — Production Infrastructure
 * **Objectives**: Redis queues, message brokers (Kafka/NATS), Postgres migrations, Grafana integration, distributed worker nodes, secrets vaults, and HA recovery configurations.
