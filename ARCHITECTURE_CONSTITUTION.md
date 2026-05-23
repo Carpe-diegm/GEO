@@ -226,4 +226,13 @@ This section establishes formal distributed consistency invariants for parallel 
 * **Rule 13.6 (Dependency-Scoped Visibility)**: Replay visibility guarantees and execution barriers must be evaluated against dependency-local consensus watermarks, never using coarse cluster-global minima.
 
 
+---
 
+## 14. Autonomous Governance and Operational Telemetry Laws (Phase 31)
+
+This section establishes rules for operational cognition, guaranteeing that the system's own behavior modeling remains native to the execution domain.
+
+* **Rule 14.1 (Single Canonical Ledger Law)**: Telemetry driving governance decisions must never bypass the primary `EventStore`. Parallel operational event stores are prohibited. Scalability must be achieved via `TelemetryReductionWindow` batched events, operational projections, and archival tiers.
+* **Rule 14.2 (Governance Action Traceability Law)**: Governance intervention must be split into two explicit event types: `Governance Intent` (a recommended action or policy evaluation) and `Governance Action` (the execution of the intent). Both must be immutably recorded to the ledger.
+* **Rule 14.3 (Autonomous Remediation Determinism Law)**: All operational policies and remediation decisions must evaluate deterministically based on the ledger state.
+* **Rule 14.4 (SLO Replayability Law)**: Operational aggregates and Service Level Objectives (e.g., lag budgets, freshness windows) must be exactly reconstructable bit-for-bit from historical reduction windows.
