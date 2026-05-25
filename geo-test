@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+export PYTHONPATH=$(pwd)
+source venv/bin/activate 2>/dev/null || true
+python3 -m tests.geo_test_platform.cli "$@"

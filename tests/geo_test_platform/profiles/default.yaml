@@ -1,0 +1,10 @@
+name: default
+plugins:
+  - runtime
+  - chaos
+  - network
+  - oracle
+  - formal
+settings:
+  packet_loss: 0.1
+  duplication_rate: 0.05
